@@ -12,13 +12,13 @@
   <link rel="canonical" href="https://street-go.tansanfabrik.com/" />
   <meta name="twitter:card" content="summary" />
   <meta name="theme-color" content="#f7f7f6" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=17" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=18" />
   <link
     rel="stylesheet"
-    href="vendor/leaflet/leaflet.css?v=17"
+    href="vendor/leaflet/leaflet.css?v=18"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
   />
-  <link rel="stylesheet" href="style.css?v=17" />
+  <link rel="stylesheet" href="style.css?v=18" />
 </head>
 <body>
   <div id="app">
@@ -274,6 +274,7 @@
       <h3>操作</h3>
       <ul>
         <li>石にカーソルを合わせるか、石をタップすると、その連の残りの呼吸点が光ります。</li>
+        <li>スマホでは、交点を長押ししている間、その交点の情報が出ます。指を離しても石は置かれません。</li>
         <li>キーボードでは、Tab キーで空いている交点に移動し、Enter キーかスペースキーで石を置きます。</li>
         <li>矢印キーで、道でつながった隣の交点へ移ります。] キーを押すと、その交点につながるすべての交点を時計回りに順に選び、最後に元の交点へ戻ります（[ キーは反時計回り）。石のある交点も選べます。</li>
         <li>詳細設定の「対戦モード」で、CPU 対戦の先手（黒）と後手（白）、または2人での対人戦を選べます。</li>
@@ -291,12 +292,13 @@
   </dialog>
 
   <script
-    src="vendor/leaflet/leaflet.js?v=17"
+    src="vendor/leaflet/leaflet.js?v=18"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
   ></script>
-  <script src="map-graph.js?v=17"></script>
-  <script src="board-faces.js?v=17"></script>
-  <script src="go-engine.js?v=17"></script>
-  <script src="app.js?v=17"></script>
+  <script src="map-graph.js?v=18"></script>
+  <script src="board-faces.js?v=18"></script>
+  <script src="go-engine.js?v=18"></script>
+  <script src="long-press.js?v=18"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>

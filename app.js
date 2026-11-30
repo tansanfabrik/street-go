@@ -333,8 +333,14 @@
   // and the marker on top is not always the one aimed at). A click without a pointer
   // position (detail 0: keyboard or assistive technology) stays on the marker itself.
   function nodeAtPointer(id, ev) {
-    if (!ev || ev.detail === 0 || !currentBoardData) return id;
-    if (!Number.isFinite(ev.clientX) || !Number.isFinite(ev.clientY)) return id;
+    if (!ev || ev.detail === 0) return id;
+    return nodeUnderPress(ev, id);
+  }
+
+  // The same pick for any pointer event; `fallback` is returned when no point is under it
+  function nodeUnderPress(ev, fallback) {
+    if (!ev || !currentBoardData) return fallback;
+    if (!Number.isFinite(ev.clientX) || !Number.isFinite(ev.clientY)) return fallback;
     const point = map.mouseEventToContainerPoint(ev);
     const candidates = [];
     for (const [nid, entry] of nodeMarkers) {
@@ -344,7 +350,7 @@
       const c = map.latLngToContainerPoint([node.lat, node.lon]);
       candidates.push({ id: nid, x: c.x, y: c.y, diameter: entry.size });
     }
-    return pickNodeAtPoint(point, candidates, id);
+    return pickNodeAtPoint(point, candidates, fallback);
   }
 
   function edgeKey(u, v) {
@@ -1613,7 +1619,109 @@
 
   // Tapping the map background clears the stone info shown by a tap
   map.on('click', () => {
-    if (!isDrawMode) handleNodeLeave();
+    if (!isDrawMode && Date.now() >= suppressClickUntil) handleNodeLeave();
+  });
+
+  // Touch long press: holding a point shows its info like PC hover, and lifting the
+  // finger does not play it. Listeners only observe (they never stop the event), so
+  // Leaflet panning / pinching and the area drawing keep working.
+  const LP = window.StreetGoLongPress;
+  let lpTimer = null;
+  let lpHideTimer = null;
+  let lpPointerId = null;
+  let lpStart = null;
+  let lpTarget = null;
+  let lpShown = false;
+  let lpTouchIds = new Set();
+  let lpLastTouchAt = 0;
+
+  function lpCancelTimer() {
+    if (lpTimer !== null) clearTimeout(lpTimer);
+    lpTimer = null;
+  }
+
+  function lpReset() {
+    lpCancelTimer();
+    lpPointerId = null;
+    lpStart = null;
+    lpTarget = null;
+  }
+
+  function lpEnd() {
+    const wasShown = lpShown;
+    lpShown = false;
+    lpReset();
+    if (!wasShown) return;
+    // The click that follows the lift must not play; keep the info a moment to read
+    suppressClickUntil = Date.now() + LP.CLICK_GUARD_MS;
+    lpHideTimer = setTimeout(() => {
+      lpHideTimer = null;
+      handleNodeLeave();
+    }, LP.RELEASE_HIDE_MS);
+  }
+
+  mapEl.addEventListener('pointerdown', (e) => {
+    if (!LP.isLongPressPointer(e.pointerType)) return;
+    lpLastTouchAt = Date.now();
+    lpTouchIds.add(e.pointerId);
+    if (lpHideTimer !== null) {
+      clearTimeout(lpHideTimer);
+      lpHideTimer = null;
+    }
+    if (lpTouchIds.size > 1) { // a second finger: pinch
+      lpShown = false;
+      lpReset();
+      return;
+    }
+    lpShown = false;
+    lpReset();
+    if (isDrawMode || isGenerating || !engine || !currentBoardData) return;
+    if (e.target && e.target.closest && e.target.closest('.leaflet-control-container')) return;
+    const id = nodeUnderPress(e, null);
+    if (id === null) return;
+    lpPointerId = e.pointerId;
+    lpStart = { x: e.clientX, y: e.clientY };
+    lpTarget = id;
+    lpTimer = setTimeout(() => {
+      lpTimer = null;
+      if (isDrawMode || isGenerating || lpTarget === null) return;
+      lpShown = true;
+      suppressClickUntil = Date.now() + 60000; // until lifted (lpEnd shortens it)
+      handleNodeHover(lpTarget);
+    }, LP.LONG_PRESS_MS);
+  }, true);
+
+  mapEl.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== lpPointerId || lpTarget === null) return;
+    if (!LP.movedTooFar(lpStart, { x: e.clientX, y: e.clientY })) return;
+    // Panning: no long press (and drop the info if it was already out)
+    const wasShown = lpShown;
+    lpShown = false;
+    lpReset();
+    if (wasShown) {
+      suppressClickUntil = Date.now() + LP.CLICK_GUARD_MS;
+      handleNodeLeave();
+    }
+  }, true);
+
+  function lpPointerEnd(e) {
+    if (!LP.isLongPressPointer(e.pointerType)) return;
+    lpTouchIds.delete(e.pointerId);
+    if (e.pointerId !== lpPointerId) return;
+    if (e.type === 'pointercancel' && lpShown) {
+      lpShown = false;
+      lpReset();
+      handleNodeLeave();
+      return;
+    }
+    lpEnd();
+  }
+  mapEl.addEventListener('pointerup', lpPointerEnd, true);
+  mapEl.addEventListener('pointercancel', lpPointerEnd, true);
+
+  // No context menu / selection after a touch hold (mouse right-click is left alone)
+  mapEl.addEventListener('contextmenu', (e) => {
+    if (lpShown || lpTimer !== null || Date.now() - lpLastTouchAt < 1500) e.preventDefault();
   });
 
   window.addEventListener('keydown', (e) => {

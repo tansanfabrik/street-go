@@ -4127,6 +4127,30 @@ test('index.html loads board-faces.js before app.js with the shared ?v=', () => 
   assert.ok(at < html.indexOf('app.js?v='), 'board-faces.js must come before app.js');
 });
 
+test('long-press helpers: pointer types and movement tolerance', () => {
+  const LP = require(path.join(ROOT, 'long-press.js'));
+  assert.strictEqual(LP.isLongPressPointer('touch'), true);
+  assert.strictEqual(LP.isLongPressPointer('pen'), true);
+  assert.strictEqual(LP.isLongPressPointer('mouse'), false);
+  assert.strictEqual(LP.isLongPressPointer(undefined), false);
+  const o = { x: 0, y: 0 };
+  assert.strictEqual(LP.movedTooFar(o, { x: 6, y: 7 }), false); // ~9.2 px
+  assert.strictEqual(LP.movedTooFar(o, { x: 10, y: 0 }), true);
+  assert.strictEqual(LP.movedTooFar(o, { x: 8, y: 6 }), true); // exactly 10 px
+  assert.strictEqual(LP.movedTooFar(o, { x: 3, y: 3 }, 4), true);
+  assert.strictEqual(LP.movedTooFar(null, o), true);
+  assert.strictEqual(LP.movedTooFar(o, { x: NaN, y: 0 }), true);
+  assert.ok(LP.LONG_PRESS_MS >= 400 && LP.LONG_PRESS_MS <= 500);
+});
+
+test('index.html loads long-press.js before app.js with the shared ?v=', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const v = html.match(/map-graph\.js\?v=([^"]+)"/)[1];
+  const at = html.indexOf(`long-press.js?v=${v}"`);
+  assert.ok(at > 0, 'long-press.js script missing');
+  assert.ok(at < html.indexOf('app.js?v='), 'long-press.js must come before app.js');
+});
+
 // ---------------------------------------------------------------------------
 (async () => {
   let passed = 0;
