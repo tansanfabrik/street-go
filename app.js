@@ -33,6 +33,25 @@
   }
 
   const INITIAL_PRESET = '京都 四条烏丸';
+
+  // Analytics (GA4). Only the fixed event names and the small parameters listed in README.md
+  // are sent; never a place name, coordinates or an error message.
+  function track(name, params) {
+    try {
+      if (typeof window.gtag !== 'function') return;
+      window.gtag('event', name, params || {});
+    } catch (_) { /* analytics must never break the app */ }
+  }
+  let firstMoveTracked = false;
+  let gameEndTracked = false;
+  // The id of a bundled preset (its file name without folder and extension), or undefined
+  function presetIdFor(query) {
+    try {
+      const p = window.StreetGoMap.findPreset(query);
+      const m = p && /([^/]+)\.json$/.exec(p.file);
+      return m ? m[1] : undefined;
+    } catch (_) { return undefined; }
+  }
   const CPU_DELAY_MS = 320;
 
   // Mode helpers from go-engine.js; same-behaviour fallbacks for an older cached copy
@@ -850,6 +869,10 @@
 
   // Record who made the ply just added to engine.history
   function recordPly(actor) {
+    if (!firstMoveTracked) {
+      firstMoveTracked = true;
+      track('game_first_move', { mode: currentMode() });
+    }
     plyActors.push(actor);
     syncPlyActors();
   }
@@ -972,6 +995,15 @@
     if (komiValueEl) komiValueEl.textContent = `${score.komi}目`;
 
     // Turn Banner
+    if (!engine.gameOver) gameEndTracked = false;
+    if (engine.gameOver && !gameEndTracked) {
+      gameEndTracked = true;
+      track('game_end', {
+        mode: currentMode(),
+        moves: engine.history.length,
+        winner: score.winner === 'B' || score.winner === 'W' ? score.winner : 'draw'
+      });
+    }
     if (engine.gameOver) {
       turnStoneEl.className = `stone-indicator ${score.winner === 'B' ? 'black' : 'white'}`;
       turnTextEl.textContent = `終局 — ${playerLabel(score.winner)}の勝ち (+${score.margin}目)`;
@@ -1265,6 +1297,8 @@
     cancelCpuTurn();
     clearHover();
     showTerritory = false;
+    firstMoveTracked = false;
+    gameEndTracked = false;
 
     currentBoardData = boardData;
     engine = new window.GraphGoEngine(boardData.nodes);
@@ -1343,8 +1377,17 @@
     return !!err && (err.kind === 'aborted' || err.name === 'AbortError');
   }
 
+  // board_generate: method, preset id (bundled presets only), point count and result
+  function trackGenerate(meta, result, boardData) {
+    const params = { method: meta.method, result };
+    if (meta.preset) params.preset = meta.preset;
+    const n = boardData && boardData.stats && boardData.stats.nodeCount;
+    if (Number.isFinite(n)) params.nodes = n;
+    track('board_generate', params);
+  }
+
   // Shared wrapper: one generation at a time, cancellable, always restores the UI (finally)
-  async function runGeneration(startMsg, label, task) {
+  async function runGeneration(startMsg, label, task, meta = {}) {
     if (isGenerating) return;
     if (isDrawMode) exitDrawMode();
 
@@ -1362,14 +1405,22 @@
       });
       if (controller.signal.aborted) throw Object.assign(new Error('aborted'), { kind: 'aborted' });
       applyGeneratedBoard(boardData, label);
+      trackGenerate(meta, 'ok', boardData);
     } catch (err) {
       if (isAbortError(err)) {
         showToast('生成をキャンセルしました');
+        trackGenerate(meta, 'aborted', null);
       } else if (err && err.kind === 'small-board' && err.board && !controller.signal.aborted) {
         // Only a board of fewer than 9 points was found: used if the player says so
-        if (window.confirm(err.message)) applyGeneratedBoard(err.board, label);
-        else showToast('盤面の生成をやめました');
+        if (window.confirm(err.message)) {
+          applyGeneratedBoard(err.board, label);
+          trackGenerate(meta, 'small_board_ok', err.board);
+        } else {
+          showToast('盤面の生成をやめました');
+          trackGenerate(meta, 'small-board', err.board);
+        }
       } else {
+        trackGenerate(meta, err && typeof err.kind === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(err.kind) ? err.kind : 'error', null);
         showError((err && err.message) || '盤面の生成中にエラーが発生しました。');
       }
     } finally {
@@ -1389,14 +1440,16 @@
     if (!query) return Promise.resolve();
     const allowNetwork = ctx.allowNetwork !== false;
     return runGeneration(`「${query}」を検索中...`, `「${query}」`, (signal, onProgress) =>
-      window.StreetGoMap.generateStreetGoBoard(query, getBoardOptions(), onProgress, { signal, allowNetwork })
+      window.StreetGoMap.generateStreetGoBoard(query, getBoardOptions(), onProgress, { signal, allowNetwork }),
+      { method: ctx.method || 'place', preset: presetIdFor(query) }
     );
   }
 
   // Board Generation by Drawn Area Bounds
   function generateBoardInBounds(bounds) {
     return runGeneration('選択した範囲の道路網を取得中...', '指定範囲', (signal, onProgress) =>
-      window.StreetGoMap.generateStreetGoBoardInBounds(bounds, getBoardOptions(), onProgress, { signal })
+      window.StreetGoMap.generateStreetGoBoardInBounds(bounds, getBoardOptions(), onProgress, { signal }),
+      { method: 'range' }
     );
   }
 
@@ -1688,6 +1741,7 @@
       lpShown = true;
       suppressClickUntil = Date.now() + 60000; // until lifted (lpEnd shortens it)
       handleNodeHover(lpTarget);
+      track('long_press_info');
     }, LP.LONG_PRESS_MS);
   }, true);
 
@@ -1779,7 +1833,7 @@
       if (isGenerating) return;
       const place = chip.getAttribute('data-place');
       placeInput.value = place;
-      generateBoard(place);
+      generateBoard(place, { method: 'preset' });
     });
   });
 
@@ -1874,6 +1928,7 @@
   scoreBtn.addEventListener('click', () => {
     if (!engine || isGenerating) return;
     showTerritory = !showTerritory;
+    if (showTerritory) track('territory_toggle');
     renderGameState();
   });
 
@@ -1884,6 +1939,8 @@
     plyActors = [];
     endedWith = null;
     showTerritory = false;
+    firstMoveTracked = false;
+    gameEndTracked = false;
     clearHover();
     renderGameState();
     showToast('盤面をリセットしました');
@@ -2045,5 +2102,5 @@
   // this script; every such element is optional and falls back to its default.
   if (includeFootwaysInput) includeFootwaysInput.checked = false; // bundled data is the simple query
   mergeRadiusVal.textContent = `${mergeRadiusInput.value}m`; // in case the browser restored the slider
-  generateBoard(INITIAL_PRESET, { allowNetwork: false });
+  generateBoard(INITIAL_PRESET, { allowNetwork: false, method: 'initial' });
 })();

@@ -12,13 +12,26 @@
   <link rel="canonical" href="https://street-go.tansanfabrik.com/" />
   <meta name="twitter:card" content="summary" />
   <meta name="theme-color" content="#f7f7f6" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=18" />
+  <script>
+    // Google Analytics 4: loaded only on the public site (never on a dev server or in tests)
+    if (location.hostname === 'street-go.tansanfabrik.com') {
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { window.dataLayer.push(arguments); };
+      window.gtag('js', new Date());
+      window.gtag('config', 'G-G04GSTV8E3');
+      var gaScript = document.createElement('script');
+      gaScript.async = true;
+      gaScript.src = 'https://www.googletagmanager.com/gtag/js?id=G-G04GSTV8E3';
+      document.head.appendChild(gaScript);
+    }
+  </script>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=19" />
   <link
     rel="stylesheet"
-    href="vendor/leaflet/leaflet.css?v=18"
+    href="vendor/leaflet/leaflet.css?v=19"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
   />
-  <link rel="stylesheet" href="style.css?v=18" />
+  <link rel="stylesheet" href="style.css?v=19" />
 </head>
 <body>
   <div id="app">
@@ -283,6 +296,9 @@
       <p class="hint">
           入力した地名は OpenStreetMap の Nominatim に送信されます。道路データは、手元のデータで盤面をつくれないときだけ Overpass API（overpass-api.de）から取得します。このとき送信するのは、範囲を囲む長方形の座標（南・西・北・東の緯度と経度）です。混雑（HTTP 429・502・503・504）、60秒のタイムアウト、接続エラーのときは、10秒待ってから同じ送り先にもう1回だけ送ります。1回の生成で通信にかける時間は、合わせて100秒までです。自宅住所などの個人情報は入力しないでください。
         </p>
+      <p class="hint">
+        アクセス解析に Google アナリティクスを使っています。ページの閲覧のほか、盤をつくった方法と点の数、対局の開始と終了、形勢表示などの操作を記録します。入力した地名や範囲の座標は送りません。
+      </p>
       <p class="site-footer">
         地図・道路データ ©
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
@@ -292,13 +308,13 @@
   </dialog>
 
   <script
-    src="vendor/leaflet/leaflet.js?v=18"
+    src="vendor/leaflet/leaflet.js?v=19"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
   ></script>
-  <script src="map-graph.js?v=18"></script>
-  <script src="board-faces.js?v=18"></script>
-  <script src="go-engine.js?v=18"></script>
-  <script src="long-press.js?v=18"></script>
-  <script src="app.js?v=18"></script>
+  <script src="map-graph.js?v=19"></script>
+  <script src="board-faces.js?v=19"></script>
+  <script src="go-engine.js?v=19"></script>
+  <script src="long-press.js?v=19"></script>
+  <script src="app.js?v=19"></script>
 </body>
 </html>

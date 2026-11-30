@@ -4152,6 +4152,60 @@ test('index.html loads long-press.js before app.js with the shared ?v=', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Analytics (GA4)
+const APP_SRC = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+const INDEX_SRC = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+
+function loadTrack(win) {
+  const m = /function track\(name, params\) \{[\s\S]*?\n  \}\n/.exec(APP_SRC);
+  assert.ok(m, 'track() exists in app.js');
+  return new Function('window', `${m[0]}; return track;`)(win);
+}
+
+test('analytics: index.html has the measurement id and the hostname condition', () => {
+  assert.ok(INDEX_SRC.includes('G-G04GSTV8E3'));
+  assert.ok(INDEX_SRC.includes("location.hostname === 'street-go.tansanfabrik.com'"));
+  assert.ok(INDEX_SRC.indexOf("location.hostname === 'street-go.tansanfabrik.com'") < INDEX_SRC.indexOf('googletagmanager.com/gtag/js'));
+  assert.ok(INDEX_SRC.includes('アクセス解析に Google アナリティクスを使っています。'));
+});
+
+test('analytics: track() does nothing without gtag and never throws', () => {
+  assert.doesNotThrow(() => loadTrack({})('x', { a: 1 }));
+  assert.doesNotThrow(() => loadTrack({ gtag: () => { throw new Error('boom'); } })('x'));
+  const calls = [];
+  loadTrack({ gtag: (...a) => calls.push(a) })('game_end', { moves: 3 });
+  assert.deepStrictEqual(calls, [['event', 'game_end', { moves: 3 }]]);
+});
+
+test('analytics: track() call sites send only the allowed event names and keys', () => {
+  const allowedEvents = ['board_generate', 'game_first_move', 'game_end', 'territory_toggle', 'long_press_info'];
+  const allowedKeys = ['method', 'preset', 'nodes', 'result', 'mode', 'moves', 'winner'];
+  const forbidden = /\b(place|query|lat|lon|lng|latlng|bounds|south|west|north|east|message|name|text)\b/i;
+  const calls = [...APP_SRC.matchAll(/\btrack\('([a-z_]+)'(?:,\s*(\{[\s\S]*?\}))?\)/g)];
+  assert.strictEqual(calls.length, 4); // board_generate is checked below via trackGenerate
+  for (const c of calls) {
+    assert.ok(allowedEvents.includes(c[1]), `event ${c[1]}`);
+    if (c[2]) {
+      const keys = [...c[2].matchAll(/(?:^|[{,]\s*)([A-Za-z_]+)\s*(?::|(?=[,}\s]))/g)].map((k) => k[1]);
+      for (const k of keys) assert.ok(allowedKeys.includes(k), `key ${k} in ${c[1]}`);
+      assert.ok(!forbidden.test(c[2].replace(/'[^']*'/g, '')), `forbidden word in ${c[1]}`);
+    }
+  }
+  const tg = /function trackGenerate\([\s\S]*?\n  \}\n/.exec(APP_SRC);
+  assert.ok(tg);
+  assert.ok(!/place|query|lat|lon|bounds|message/i.test(tg[0].replace(/\/\/.*$/gm, '')));
+  assert.ok(/track\('board_generate', params\)/.test(tg[0]));
+  const keys = [...tg[0].matchAll(/params\.([a-z]+)\s*=/g)].map((k) => k[1]);
+  for (const k of keys) assert.ok(allowedKeys.includes(k), `param ${k}`);
+});
+
+test('analytics: cache generation is v=19 everywhere', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  assert.ok(!/\?v=18/.test(INDEX_SRC + css));
+  assert.ok(/\?v=19/.test(INDEX_SRC) && /\?v=19/.test(css));
+});
+
+// ---------------------------------------------------------------------------
 (async () => {
   let passed = 0;
   let failed = 0;
